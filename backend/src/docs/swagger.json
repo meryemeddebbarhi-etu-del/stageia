@@ -1,0 +1,44 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "StageIA API Specification",
+    "version": "1.0.0",
+    "description": "Spécification technique de l'API de suivi des stages - StageIA"
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "Serveur local ou staging"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "description": "Vérifie si le service StageIA est opérationnel.",
+        "responses": {
+          "200": {
+            "description": "Le serveur fonctionne correctement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "StageIA Backend Running"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

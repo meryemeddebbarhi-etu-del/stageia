@@ -1,0 +1,305 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  admin
+  encadrant
+  stagiaire
+}
+
+enum JalonStatus {
+  A_FAIRE      @map("À faire")
+  EN_COURS     @map("En cours")
+  TERMINE      @map("Terminé")
+}
+
+enum TaskStatus {
+  A_FAIRE      @map("À faire")
+  EN_COURS     @map("En cours")
+  TERMINE      @map("Terminé")
+  BLOQUE       @map("Bloqué")
+  EN_RETARD    @map("En retard")
+}
+
+enum TaskPriority {
+  HAUTE        @map("Haute")
+  MOYENNE      @map("Moyenne")
+  BASSE        @map("Basse")
+}
+
+enum DeliverableStatus {
+  EN_ATTENTE   @map("En attente")
+  VALIDE       @map("Validé")
+  REFUSE       @map("Refusé")
+}
+
+enum ReportStatus {
+  BRUILLON     @map("Brouillon")
+  EN_ATTENTE   @map("En attente")
+  VALIDE       @map("Validé")
+  REFUSE       @map("Refusé")
+}
+
+enum ReportType {
+  HEBDOMADAIRE @map("Hebdomadaire")
+  MI_PARCOURS  @map("Mi-parcours")
+  FINAL        @map("Final")
+}
+
+enum MeetingStatus {
+  PLANIFIEE    @map("Planifiée")
+  TERMINEE     @map("Terminée")
+  ANNULEE      @map("Annulée")
+}
+
+enum NotificationType {
+  rapport
+  alerte
+  reunion
+  evaluation
+  git
+  systeme
+}
+
+enum ActivityType {
+  livrable
+  rapport
+  ia
+  tache
+  reunion
+}
+
+enum RisqueLevel {
+  Vert
+  Orange
+  Rouge
+}
+
+enum TraineeStatus {
+  EN_COURS     @map("En cours")
+  EN_RETARD    @map("En retard")
+  TERMINE      @map("Terminé")
+}
+
+model User {
+  id                 String             @id @default(uuid()) @db.Uuid
+  email              String             @unique
+  passwordHash       String
+  name               String
+  role               Role
+  avatar             String?            // Stocke les initiales ou l'URL absolue
+  title              String?            // Ex. "Stagiaire — Développeur Full-Stack"
+  isTwoFactorEnabled Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  // Relations Profils 1-à-1
+  traineeProfile     TraineeProfile?
+  supervisorProfile  SupervisorProfile?
+
+  // Relations communes
+  organizedMeetings  Meeting[]          @relation("MeetingOrganizer")
+  attendedMeetings   Meeting[]          @relation("MeetingParticipant")
+  reports            Report[]
+  evaluationsDone    Evaluation[]       @relation("Evaluator")
+  notifications      Notification[]
+  activityLogs       ActivityLog[]
+}
+
+model TraineeProfile {
+  id            String             @id @default(uuid()) @db.Uuid
+  userId        String             @unique @db.Uuid
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  sujet         String
+  cohorteId     String             @db.Uuid
+  cohorte       Cohorte            @relation(fields: [cohorteId], references: [id])
+  encadrantId   String?            @db.Uuid
+  encadrant     SupervisorProfile? @relation(fields: [encadrantId], references: [id], onDelete: SetNull)
+  
+  avancement    Int                @default(0) // Pourcentage 0-100
+  risque        RisqueLevel        @default(Vert)
+  statut        TraineeStatus      @default(EN_COURS)
+  depot         String?            // URL du dépôt Git (ex. github.com/iaai/stageia)
+  bio           String?            @db.Text
+  debutStage    DateTime?
+  finStage      DateTime?
+
+  tasks         Task[]
+  deliverables  Deliverable[]
+  evaluations   Evaluation[]
+  commits       GitCommit[]
+}
+
+model SupervisorProfile {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @unique @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  pole       String           // Pôle technologique (ex. "Data / IA")
+  trainees   TraineeProfile[]
+}
+
+model Cohorte {
+  id         String           @id @default(uuid()) @db.Uuid
+  nom        String           @unique // Ex. "Cohorte Été 2026"
+  periode    String           // Ex. "Juil. — Sept. 2026"
+  statut     TraineeStatus    @default(EN_COURS)
+  createdAt  DateTime         @default(now())
+
+  trainees   TraineeProfile[]
+  jalons     Jalon[]
+}
+
+model Jalon {
+  id         String           @id @default(uuid()) @db.Uuid
+  titre      String           // Ex. "Sprint 3 — UI & composants"
+  dateCible  DateTime
+  statut     JalonStatus      @default(A_FAIRE)
+  avancement Int              @default(0) // Calculé dynamiquement à partir des tâches rattachées
+  cohorteId  String           @db.Uuid
+  cohorte    Cohorte          @relation(fields: [cohorteId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now())
+
+  tasks        Task[]
+  deliverables Deliverable[]
+}
+
+model Task {
+  id           String         @id @default(uuid()) @db.Uuid
+  titre        String
+  priority     TaskPriority   @default(MOYENNE)
+  statut       TaskStatus     @default(A_FAIRE)
+  progression  Int            @default(0)
+  echeance     DateTime?
+  
+  jalonId      String?        @db.Uuid
+  jalon        Jalon?         @relation(fields: [jalonId], references: [id], onDelete: SetNull)
+  
+  stagiaireId  String         @db.Uuid
+  stagiaire    TraineeProfile @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model Deliverable {
+  id            String            @id @default(uuid()) @db.Uuid
+  nom           String            // Nom du fichier d'origine
+  cheminFichier String            // URL/Clé vers Supabase Storage
+  taille        String            // Format textuel: ex. "1.1 Mo"
+  statut        DeliverableStatus @default(EN_ATTENTE)
+  date          DateTime          @default(now())
+
+  jalonId       String            @db.Uuid
+  jalon         Jalon             @relation(fields: [jalonId], references: [id])
+  
+  stagiaireId   String            @db.Uuid
+  stagiaire     TraineeProfile    @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id            String       @id @default(uuid()) @db.Uuid
+  titre         String
+  type          ReportType
+  cheminFichier String       // URL vers Supabase Storage
+  taille        String
+  statut        ReportStatus @default(EN_ATTENTE)
+  feedback      String?      @db.Text
+  date          DateTime     @default(now())
+
+  auteurId      String       @db.Uuid
+  auteur        User         @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+}
+
+model Meeting {
+  id             String        @id @default(uuid()) @db.Uuid
+  titre          String
+  date           DateTime
+  duree          String        // Ex. "30 min"
+  statut         MeetingStatus @default(PLANIFIEE)
+  ordreDuJour    String[]      // Liste ordonnée de points à aborder
+  createdAt      DateTime      @default(now())
+
+  organisateurId String        @db.Uuid
+  organisateur   User          @relation("MeetingOrganizer", fields: [organisateurId], references: [id], onDelete: Cascade)
+  
+  participantId  String        @db.Uuid
+  participant    User          @relation("MeetingParticipant", fields: [participantId], references: [id], onDelete: Cascade)
+}
+
+model Evaluation {
+  id           String               @id @default(uuid()) @db.Uuid
+  periode      String               // Ex. "Mi-parcours", "Final"
+  note         Decimal              @db.Decimal(4, 2) // Note sur 20 (ex: 16.50)
+  feedback     String?              @db.Text
+  date         DateTime             @default(now())
+
+  stagiaireId  String               @db.Uuid
+  stagiaire    TraineeProfile       @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  
+  evaluateurId String               @db.Uuid
+  evaluateur   User                 @relation("Evaluator", fields: [evaluateurId], references: [id])
+  
+  criteres     EvaluationCriteria[]
+}
+
+model EvaluationCriteria {
+  id           String     @id @default(uuid()) @db.Uuid
+  nom          String     // Ex. "Qualité technique", "Autonomie"
+  note         Decimal    @db.Decimal(4, 2)
+  evaluationId String     @db.Uuid
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+}
+
+model GitCommit {
+  id           String         @id @default(uuid()) @db.Uuid
+  hash         String
+  message      String
+  auteur       String
+  date         DateTime
+  branche      String
+  additions    Int
+  suppressions Int
+
+  stagiaireId  String         @db.Uuid
+  stagiaire    TraineeProfile @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  titre       String
+  description String
+  type        NotificationType
+  lu          Boolean          @default(false)
+  date        DateTime         @default(now())
+
+  recepteurId String           @db.Uuid
+  recepteur   User             @relation(fields: [recepteurId], references: [id], onDelete: Cascade)
+}
+
+model ActivityLog {
+  id          String       @id @default(uuid()) @db.Uuid
+  texte       String
+  temps       DateTime     @default(now())
+  type        ActivityType
+  
+  userId      String       @db.Uuid
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SystemSetting {
+  id              String   @id @default(uuid()) @db.Uuid
+  nomOrganisme    String   @default("IAAI Academy")
+  langueParDefaut String   @default("Français")
+  fuseauHoraire   String   @default("Africa/Casablanca (GMT+1)")
+  githubToken     String?  // Chiffré en base de données
+  gitlabToken     String?  // Chiffré en base de données
+  updatedAt       DateTime @updatedAt
+}
