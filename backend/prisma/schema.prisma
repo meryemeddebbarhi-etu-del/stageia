@@ -1,305 +1,337 @@
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
-
 generator client {
   provider = "prisma-client-js"
 }
 
-enum Role {
-  admin
-  encadrant
-  stagiaire
-}
-
-enum JalonStatus {
-  A_FAIRE      @map("À faire")
-  EN_COURS     @map("En cours")
-  TERMINE      @map("Terminé")
-}
-
-enum TaskStatus {
-  A_FAIRE      @map("À faire")
-  EN_COURS     @map("En cours")
-  TERMINE      @map("Terminé")
-  BLOQUE       @map("Bloqué")
-  EN_RETARD    @map("En retard")
-}
-
-enum TaskPriority {
-  HAUTE        @map("Haute")
-  MOYENNE      @map("Moyenne")
-  BASSE        @map("Basse")
-}
-
-enum DeliverableStatus {
-  EN_ATTENTE   @map("En attente")
-  VALIDE       @map("Validé")
-  REFUSE       @map("Refusé")
-}
-
-enum ReportStatus {
-  BRUILLON     @map("Brouillon")
-  EN_ATTENTE   @map("En attente")
-  VALIDE       @map("Validé")
-  REFUSE       @map("Refusé")
-}
-
-enum ReportType {
-  HEBDOMADAIRE @map("Hebdomadaire")
-  MI_PARCOURS  @map("Mi-parcours")
-  FINAL        @map("Final")
-}
-
-enum MeetingStatus {
-  PLANIFIEE    @map("Planifiée")
-  TERMINEE     @map("Terminée")
-  ANNULEE      @map("Annulée")
-}
-
-enum NotificationType {
-  rapport
-  alerte
-  reunion
-  evaluation
-  git
-  systeme
-}
-
-enum ActivityType {
-  livrable
-  rapport
-  ia
-  tache
-  reunion
-}
-
-enum RisqueLevel {
-  Vert
-  Orange
-  Rouge
-}
-
-enum TraineeStatus {
-  EN_COURS     @map("En cours")
-  EN_RETARD    @map("En retard")
-  TERMINE      @map("Terminé")
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
-  id                 String             @id @default(uuid()) @db.Uuid
-  email              String             @unique
-  passwordHash       String
-  name               String
-  role               Role
-  avatar             String?            // Stocke les initiales ou l'URL absolue
-  title              String?            // Ex. "Stagiaire — Développeur Full-Stack"
-  isTwoFactorEnabled Boolean            @default(false)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  password            String
+  firstName           String
+  lastName            String
+  role                Role                 @default(STAGIAIRE)
+  isActive            Boolean              @default(true)
+  deletedAt           DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  encadrantProfile    Encadrant?
+  meetingParticipants MeetingParticipant[]
+  notifications       Notification[]
+  refreshTokens       RefreshToken[]
+  stagiaireProfile    Stagiaire?
 
-  // Relations Profils 1-à-1
-  traineeProfile     TraineeProfile?
-  supervisorProfile  SupervisorProfile?
-
-  // Relations communes
-  organizedMeetings  Meeting[]          @relation("MeetingOrganizer")
-  attendedMeetings   Meeting[]          @relation("MeetingParticipant")
-  reports            Report[]
-  evaluationsDone    Evaluation[]       @relation("Evaluator")
-  notifications      Notification[]
-  activityLogs       ActivityLog[]
+  @@index([role])
+  @@map("users")
 }
 
-model TraineeProfile {
-  id            String             @id @default(uuid()) @db.Uuid
-  userId        String             @unique @db.Uuid
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  sujet         String
-  cohorteId     String             @db.Uuid
-  cohorte       Cohorte            @relation(fields: [cohorteId], references: [id])
-  encadrantId   String?            @db.Uuid
-  encadrant     SupervisorProfile? @relation(fields: [encadrantId], references: [id], onDelete: SetNull)
-  
-  avancement    Int                @default(0) // Pourcentage 0-100
-  risque        RisqueLevel        @default(Vert)
-  statut        TraineeStatus      @default(EN_COURS)
-  depot         String?            // URL du dépôt Git (ex. github.com/iaai/stageia)
-  bio           String?            @db.Text
-  debutStage    DateTime?
-  finStage      DateTime?
+model RefreshToken {
+  id                String    @id @default(uuid())
+  hashedToken       String    @unique
+  userId            String
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  revokedAt         DateTime?
+  replacedByTokenId String?
+  createdByIp       String?
+  revokedByIp       String?
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  tasks         Task[]
-  deliverables  Deliverable[]
-  evaluations   Evaluation[]
-  commits       GitCommit[]
-}
-
-model SupervisorProfile {
-  id         String           @id @default(uuid()) @db.Uuid
-  userId     String           @unique @db.Uuid
-  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  pole       String           // Pôle technologique (ex. "Data / IA")
-  trainees   TraineeProfile[]
+  @@index([userId])
+  @@map("refresh_tokens")
 }
 
 model Cohorte {
-  id         String           @id @default(uuid()) @db.Uuid
-  nom        String           @unique // Ex. "Cohorte Été 2026"
-  periode    String           // Ex. "Juil. — Sept. 2026"
-  statut     TraineeStatus    @default(EN_COURS)
-  createdAt  DateTime         @default(now())
+  id          String      @id @default(uuid())
+  name        String      @unique
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  stagiaires  Stagiaire[]
 
-  trainees   TraineeProfile[]
-  jalons     Jalon[]
+  @@map("cohortes")
 }
 
-model Jalon {
-  id         String           @id @default(uuid()) @db.Uuid
-  titre      String           // Ex. "Sprint 3 — UI & composants"
-  dateCible  DateTime
-  statut     JalonStatus      @default(A_FAIRE)
-  avancement Int              @default(0) // Calculé dynamiquement à partir des tâches rattachées
-  cohorteId  String           @db.Uuid
-  cohorte    Cohorte          @relation(fields: [cohorteId], references: [id], onDelete: Cascade)
-  createdAt  DateTime         @default(now())
+model Stagiaire {
+  id           String     @id @default(uuid())
+  userId       String     @unique
+  cin          String     @unique
+  phone        String?
+  school       String?
+  fieldOfStudy String?
+  cohorteId    String?
+  encadrantId  String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  stages       Stage[]
+  cohorte      Cohorte?   @relation(fields: [cohorteId], references: [id])
+  encadrant    Encadrant? @relation(fields: [encadrantId], references: [id])
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  tasks        Task[]
-  deliverables Deliverable[]
+  @@index([cohorteId])
+  @@index([encadrantId])
+  @@map("stagiaires")
+}
+
+model Encadrant {
+  id         String      @id @default(uuid())
+  userId     String      @unique
+  department String?
+  specialty  String?
+  phone      String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stages     Stage[]
+  stagiaires Stagiaire[]
+
+  @@map("encadrants")
+}
+
+model Stage {
+  id              String          @id @default(uuid())
+  title           String
+  description     String?
+  company         String?
+  startDate       DateTime
+  endDate         DateTime
+  status          StageStatus     @default(PENDING)
+  stagiaireId     String
+  encadrantId     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  gitRepositories GitRepository[]
+  meetings        Meeting[]
+  milestones      Milestone[]
+  reports         Report[]
+  encadrant       Encadrant?      @relation(fields: [encadrantId], references: [id])
+  stagiaire       Stagiaire       @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  tasks           Task[]
+
+  @@index([stagiaireId])
+  @@index([encadrantId])
+  @@index([status])
+  @@map("stages")
 }
 
 model Task {
-  id           String         @id @default(uuid()) @db.Uuid
-  titre        String
-  priority     TaskPriority   @default(MOYENNE)
-  statut       TaskStatus     @default(A_FAIRE)
-  progression  Int            @default(0)
-  echeance     DateTime?
-  
-  jalonId      String?        @db.Uuid
-  jalon        Jalon?         @relation(fields: [jalonId], references: [id], onDelete: SetNull)
-  
-  stagiaireId  String         @db.Uuid
-  stagiaire    TraineeProfile @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
-  
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id          String        @id @default(uuid())
+  title       String
+  description String?
+  status      TaskStatus    @default(TODO)
+  priority    TaskPriority  @default(MEDIUM)
+  dueDate     DateTime?
+  progress    Int           @default(0)
+  stageId     String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  history     TaskHistory[]
+  stage       Stage         @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@index([stageId])
+  @@index([status])
+  @@map("tasks")
 }
 
-model Deliverable {
-  id            String            @id @default(uuid()) @db.Uuid
-  nom           String            // Nom du fichier d'origine
-  cheminFichier String            // URL/Clé vers Supabase Storage
-  taille        String            // Format textuel: ex. "1.1 Mo"
-  statut        DeliverableStatus @default(EN_ATTENTE)
-  date          DateTime          @default(now())
+model TaskHistory {
+  id           String   @id @default(uuid())
+  taskId       String
+  changedField String
+  oldValue     String?
+  newValue     String?
+  changedById  String?
+  changedAt    DateTime @default(now())
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
-  jalonId       String            @db.Uuid
-  jalon         Jalon             @relation(fields: [jalonId], references: [id])
-  
-  stagiaireId   String            @db.Uuid
-  stagiaire     TraineeProfile    @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  @@index([taskId])
+  @@map("task_history")
 }
 
-model Report {
-  id            String       @id @default(uuid()) @db.Uuid
-  titre         String
-  type          ReportType
-  cheminFichier String       // URL vers Supabase Storage
-  taille        String
-  statut        ReportStatus @default(EN_ATTENTE)
-  feedback      String?      @db.Text
-  date          DateTime     @default(now())
+model Milestone {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  dueDate     DateTime
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  stageId     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  stage       Stage     @relation(fields: [stageId], references: [id], onDelete: Cascade)
 
-  auteurId      String       @db.Uuid
-  auteur        User         @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+  @@index([stageId])
+  @@map("milestones")
 }
 
 model Meeting {
-  id             String        @id @default(uuid()) @db.Uuid
-  titre          String
-  date           DateTime
-  duree          String        // Ex. "30 min"
-  statut         MeetingStatus @default(PLANIFIEE)
-  ordreDuJour    String[]      // Liste ordonnée de points à aborder
-  createdAt      DateTime      @default(now())
+  id              String               @id @default(uuid())
+  title           String
+  description     String?
+  scheduledAt     DateTime
+  durationMinutes Int                  @default(30)
+  location        String?
+  status          MeetingStatus        @default(SCHEDULED)
+  notes           String?
+  stageId         String
+  createdById     String
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  participants    MeetingParticipant[]
+  stage           Stage                @relation(fields: [stageId], references: [id], onDelete: Cascade)
 
-  organisateurId String        @db.Uuid
-  organisateur   User          @relation("MeetingOrganizer", fields: [organisateurId], references: [id], onDelete: Cascade)
-  
-  participantId  String        @db.Uuid
-  participant    User          @relation("MeetingParticipant", fields: [participantId], references: [id], onDelete: Cascade)
+  @@index([stageId])
+  @@index([scheduledAt])
+  @@map("meetings")
 }
 
-model Evaluation {
-  id           String               @id @default(uuid()) @db.Uuid
-  periode      String               // Ex. "Mi-parcours", "Final"
-  note         Decimal              @db.Decimal(4, 2) // Note sur 20 (ex: 16.50)
-  feedback     String?              @db.Text
-  date         DateTime             @default(now())
+model MeetingParticipant {
+  id        String   @id @default(uuid())
+  meetingId String
+  userId    String
+  createdAt DateTime @default(now())
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  stagiaireId  String               @db.Uuid
-  stagiaire    TraineeProfile       @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
-  
-  evaluateurId String               @db.Uuid
-  evaluateur   User                 @relation("Evaluator", fields: [evaluateurId], references: [id])
-  
-  criteres     EvaluationCriteria[]
+  @@unique([meetingId, userId])
+  @@map("meeting_participants")
 }
 
-model EvaluationCriteria {
-  id           String     @id @default(uuid()) @db.Uuid
-  nom          String     // Ex. "Qualité technique", "Autonomie"
-  note         Decimal    @db.Decimal(4, 2)
-  evaluationId String     @db.Uuid
-  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-}
+model Report {
+  id            String       @id @default(uuid())
+  title         String
+  type          ReportType   @default(WEEKLY)
+  status        ReportStatus @default(SUBMITTED)
+  storagePath   String
+  fileName      String
+  fileSize      Int?
+  mimeType      String?
+  reviewComment String?
+  stageId       String
+  submittedById String
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  stage         Stage        @relation(fields: [stageId], references: [id], onDelete: Cascade)
 
-model GitCommit {
-  id           String         @id @default(uuid()) @db.Uuid
-  hash         String
-  message      String
-  auteur       String
-  date         DateTime
-  branche      String
-  additions    Int
-  suppressions Int
-
-  stagiaireId  String         @db.Uuid
-  stagiaire    TraineeProfile @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  @@index([stageId])
+  @@index([status])
+  @@map("reports")
 }
 
 model Notification {
-  id          String           @id @default(uuid()) @db.Uuid
-  titre       String
-  description String
-  type        NotificationType
-  lu          Boolean          @default(false)
-  date        DateTime         @default(now())
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  link      String?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  recepteurId String           @db.Uuid
-  recepteur   User             @relation(fields: [recepteurId], references: [id], onDelete: Cascade)
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
 }
 
-model ActivityLog {
-  id          String       @id @default(uuid()) @db.Uuid
-  texte       String
-  temps       DateTime     @default(now())
-  type        ActivityType
-  
-  userId      String       @db.Uuid
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+model GitRepository {
+  id            String      @id @default(uuid())
+  stageId       String
+  provider      String      @default("github")
+  owner         String
+  name          String
+  fullName      String
+  url           String
+  defaultBranch String      @default("main")
+  lastSyncedAt  DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  commits       GitCommit[]
+  stage         Stage       @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, fullName])
+  @@index([stageId])
+  @@map("git_repositories")
 }
 
-model SystemSetting {
-  id              String   @id @default(uuid()) @db.Uuid
-  nomOrganisme    String   @default("IAAI Academy")
-  langueParDefaut String   @default("Français")
-  fuseauHoraire   String   @default("Africa/Casablanca (GMT+1)")
-  githubToken     String?  // Chiffré en base de données
-  gitlabToken     String?  // Chiffré en base de données
-  updatedAt       DateTime @updatedAt
+model GitCommit {
+  id           String        @id @default(uuid())
+  repositoryId String
+  sha          String
+  message      String
+  authorName   String?
+  authorEmail  String?
+  committedAt  DateTime
+  url          String?
+  createdAt    DateTime      @default(now())
+  repository   GitRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, sha])
+  @@index([repositoryId])
+  @@map("git_commits")
+}
+
+enum Role {
+  ADMIN
+  ENCADRANT
+  STAGIAIRE
+}
+
+enum StageStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  BLOCKED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum ReportType {
+  WEEKLY
+  MONTHLY
+  FINAL
+  DELIVERABLE
+}
+
+enum ReportStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  VALIDATED
+  REJECTED
+}
+
+enum NotificationType {
+  INFO
+  TASK
+  MEETING
+  REPORT
+  MILESTONE
+  SYSTEM
 }

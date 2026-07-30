@@ -1,9 +1,9 @@
 import api from './api'
 
 export const rapportsService = {
-  getAll: () => api.get('/rapports'),
-  upload: (formData) => api.post('/rapports/upload', formData, {
+  getAll: () => api.get('/reports'),
+  upload: (formData) => api.post('/reports', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   }),
-  download: (id) => api.get(`/rapports/${id}/download`, { responseType: 'blob' }),
+  download: (id) => api.get(`/reports/${id}/download`, { responseType: 'blob' }),
 }

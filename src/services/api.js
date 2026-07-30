@@ -1,28 +1,31 @@
-import axios from 'axios'
+﻿import axios from 'axios'
 
-// Instance Axios centrale — prête à être connectée au futur back-end
-// Express + Prisma + Supabase PostgreSQL. L'URL ne doit jamais être
-// codée en dur : elle vient des variables d'environnement Vite.
+const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api'
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL,
   timeout: 15000,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
 
-// Emplacement prévu pour l'injection du token d'authentification
-// une fois la vraie authentification back-end branchée.
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('stageia_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('stageia_token')
+    if (token) {
+      config.headers = {
+        ...config.headers,
+        Authorization: `Bearer ${token}`,
+      }
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    // Point central de gestion d'erreurs (toasts, redirection 401, etc.)
-    return Promise.reject(error)
-  }
+  (error) => Promise.reject(error)
 )
 
 export default api

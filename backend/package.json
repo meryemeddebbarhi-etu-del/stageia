@@ -1,44 +1,56 @@
 {
   "name": "stageia-backend",
   "version": "1.0.0",
-  "description": "Back-end de la plateforme StageIA pour IAAI Academy",
+  "description": "Backend API for StageIA - Internal internship management platform for IAAI Academy",
   "main": "src/server.js",
-  "type": "module",
-  "scripts": {
-    "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
-    "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate"
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
   },
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:studio": "prisma studio",
+    "prisma:seed": "node prisma/seed.js",
+    "lint": "eslint src --ext .js",
+    "postinstall": "prisma generate"
+  },
+  "keywords": [
+    "stageia",
+    "iaai-academy",
+    "internship-management",
+    "express",
+    "prisma",
+    "postgresql"
+  ],
+  "author": "IAAI Academy - StageIA Project",
+  "license": "UNLICENSED",
   "dependencies": {
-    "@prisma/client": "^5.17.0",
-    "@supabase/supabase-js": "^2.44.4",
+    "@prisma/client": "^5.20.0",
+    "@supabase/supabase-js": "^2.45.4",
     "bcrypt": "^5.1.1",
+    "compression": "^1.7.4",
+    "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "express-rate-limit": "^7.3.1",
-    "express-validator": "^7.1.0",
+    "express": "^4.21.0",
+    "express-async-errors": "^3.1.1",
+    "express-rate-limit": "^7.4.0",
+    "express-validator": "^7.2.0",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
     "swagger-jsdoc": "^6.2.8",
-    "swagger-ui-express": "^5.0.1"
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^9.0.1"
   },
   "devDependencies": {
+    "eslint": "^8.57.0",
     "nodemon": "^3.1.4",
-    "prisma": "^5.17.0"
-  },
-  "keywords": [
-    "node",
-    "express",
-    "prisma",
-    "postgresql",
-    "supabase",
-    "openai",
-    "stageia"
-  ],
-  "author": "IAAI Academy",
-  "license": "ISC"
+    "prisma": "^5.22.0"
+  }
 }

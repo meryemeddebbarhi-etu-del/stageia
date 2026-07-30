@@ -1,6 +1,5 @@
-import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { Eye, Plus, Mail } from 'lucide-react'
+﻿import { useEffect, useMemo, useState } from 'react'
+import { Plus, Mail, Eye } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import DataTable from '../../components/tables/DataTable'
 import Button from '../../components/ui/Button'
@@ -10,14 +9,54 @@ import Modal from '../../components/ui/Modal'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import ProgressBar from '../../components/ui/ProgressBar'
-import { STAGIAIRES } from '../../data/stagiaires'
-import { COHORTES } from '../../data/cohortes'
+import { stagiairesService } from '../../services/stagiairesService'
+import { cohortesService } from '../../services/cohortesService'
 import { RISK_STYLES } from '../../utils/constants'
 import { cn } from '../../utils/classNames'
 
 export default function Stagiaires() {
+  const [stagiaires, setStagiaires] = useState([])
+  const [cohortes, setCohortes] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const [stagiairesRes, cohortesRes] = await Promise.all([
+          stagiairesService.getAll(),
+          cohortesService.getAll(),
+        ])
+        setStagiaires(stagiairesRes.data.data || [])
+        setCohortes(cohortesRes.data.data || [])
+      } catch (err) {
+        setError(err?.response?.data?.message || 'Impossible de charger les stagiaires.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadData()
+  }, [])
+
+  const rows = useMemo(
+    () => stagiaires.map((s) => ({
+      id: s.id,
+      nom: `${s.user.firstName} ${s.user.lastName}`,
+      email: s.user.email,
+      sujet: s.fieldOfStudy || s.school || '—',
+      cohorte: s.cohorte?.name || '—',
+      encadrant: s.encadrant ? `${s.encadrant.user.firstName} ${s.encadrant.user.lastName}` : '—',
+      avancement: 0,
+      risque: 'Orange',
+      statut: 'En cours',
+    })),
+    [stagiaires]
+  )
 
   const columns = [
     {
@@ -60,15 +99,17 @@ export default function Stagiaires() {
       />
 
       <DataTable
-        data={STAGIAIRES}
+        data={rows}
         columns={columns}
         searchKeys={['nom', 'sujet', 'encadrant', 'email']}
         searchPlaceholder="Rechercher un stagiaire…"
         filters={[
-          { key: 'cohorte', label: 'Cohorte', options: COHORTES.map((c) => c.nom) },
+          { key: 'cohorte', label: 'Cohorte', options: cohortes.map((c) => c.name) },
           { key: 'statut', label: 'Statut', options: ['En cours', 'Terminé', 'En retard'] },
         ]}
         pageSize={6}
+        loading={loading}
+        emptyMessage={error || 'Aucun stagiaire trouvé.'}
         actions={(row) => (
           <div className="flex justify-end gap-1">
             <Button size="sm" variant="ghost" icon={Eye} onClick={() => setSelected(row)} />
@@ -91,7 +132,7 @@ export default function Stagiaires() {
               <div><p className="text-slate-400 text-xs mb-1">Sujet</p><p className="text-ink dark:text-slate-200">{selected.sujet}</p></div>
               <div><p className="text-slate-400 text-xs mb-1">Encadrant</p><p className="text-ink dark:text-slate-200">{selected.encadrant}</p></div>
               <div><p className="text-slate-400 text-xs mb-1">Cohorte</p><p className="text-ink dark:text-slate-200">{selected.cohorte}</p></div>
-              <div><p className="text-slate-400 text-xs mb-1">Dépôt Git</p><p className="text-ink dark:text-slate-200">{selected.depot}</p></div>
+              <div><p className="text-slate-400 text-xs mb-1">Dépôt Git</p><p className="text-ink dark:text-slate-200">{selected.depot || '—'}</p></div>
             </div>
             <div>
               <p className="text-slate-400 text-xs mb-1">Avancement</p>
@@ -108,7 +149,7 @@ export default function Stagiaires() {
         <form className="space-y-4">
           <Input label="Nom complet" placeholder="Ex. Nour Chafik" />
           <Input label="E-mail" type="email" placeholder="prenom.nom@iaai-academy.ma" />
-          <Select label="Cohorte" options={COHORTES.map((c) => c.nom)} placeholder="Sélectionner une cohorte" />
+          <Select label="Cohorte" options={cohortes.map((c) => c.name)} placeholder="Sélectionner une cohorte" />
           <Input label="Sujet de stage" placeholder="Ex. Plateforme StageIA — Frontend React" />
         </form>
       </Modal>

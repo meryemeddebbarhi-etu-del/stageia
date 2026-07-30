@@ -1,20 +1,33 @@
-import { createClient } from '@supabase/supabase-js'
-import dotenv from 'dotenv'
+/**
+ * supabase.js
+ * ------------------------------------------------------------------
+ * Singleton Supabase client used ONLY for Supabase Storage (file
+ * uploads/downloads) - the database itself is accessed exclusively
+ * through Prisma (see config/database.js), never through this
+ * client, to keep one query layer for relational data.
+ *
+ * Initialized with the SERVICE ROLE key (server-side only, never
+ * exposed to the frontend) so the backend can read/write the storage
+ * bucket regardless of Supabase Row Level Security policies - access
+ * control for files is enforced by THIS API (see report.service.js),
+ * not by Supabase itself.
+ * ------------------------------------------------------------------
+ */
+const { createClient } = require('@supabase/supabase-js');
+const config = require('./env');
+const logger = require('../utils/logger');
 
-dotenv.config()
+let supabase = null;
 
-const supabaseUrl = process.env.SUPABASE_URL
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY // Service role key allows bypassing RLS for administrative operations (like file uploads)
-
-if (!supabaseUrl || !supabaseServiceKey) {
-  console.warn('Supabase configurations are missing. Supabase client will not be initialized.')
+if (config.supabase.url && config.supabase.serviceRoleKey) {
+  supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey, {
+    auth: { persistSession: false },
+  });
+} else {
+  // Allows the rest of the app (and its tests) to boot without
+  // Supabase Storage configured - file upload endpoints will fail
+  // with a clear error instead of the whole server crashing at boot.
+  logger.warn('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set - file upload endpoints will be unavailable.');
 }
 
-export const supabase = (supabaseUrl && supabaseServiceKey)
-  ? createClient(supabaseUrl, supabaseServiceKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    })
-  : null
+module.exports = supabase;
